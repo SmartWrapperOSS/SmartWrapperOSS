@@ -28,8 +28,10 @@ task needs, the "winner" is the wrong pick.
 
 1. **Clone and add your API keys:** see [Quickstart](#quickstart) below.
 2. **Point it at your task:** any document (`--file your_doc.pdf`) for
-   summarization, or a YAML task file for tool-calling agents (copy
-   `benchmarks/tool_use/weather_and_calendar.yaml` as a template).
+   summarization, a YAML task file for tool-calling agents (copy
+   `benchmarks/tool_use/weather_and_calendar.yaml` as a template), or your
+   own quarterly reports for the quarter-comparison agent (see
+   [production mode](#use-the-agent-on-your-own-reports-production-mode)).
 3. **Run with repeats and a budget cap:**
 
    ```bash
@@ -51,6 +53,7 @@ git clone https://github.com/SmartWrapperOSS/SmartWrapperOSS
 cd SmartWrapperOSS
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
+pip install -r requirements-frameworks.txt   # real LangGraph/AutoGen: needed by the quarter-comparison agent and guess-game
 cp config/config.yaml.example config/config.yaml   # add your API keys
 ```
 
@@ -77,16 +80,17 @@ pip install .
 SmartWrapperOSS as a dependency of another project:
 
 ```bash
-pip install git+https://github.com/SmartWrapperOSS/SmartWrapperOSS.git@v0.1.0
+pip install git+https://github.com/SmartWrapperOSS/SmartWrapperOSS.git@v0.2.0
 ```
 
-The `@v0.1.0` pins to a specific release tag so the installed version
+The quarter-comparison agent and `smartwrappeross-compare` need
+**v0.2.0 or later**. The `@v0.2.0` pins to a specific release tag so the installed version
 won't change under you later; drop it (or swap in a different tag) to
 track `main` instead. This same line can also go directly in another
 project's `requirements.txt`:
 
 ```
-smartwrappeross @ git+https://github.com/SmartWrapperOSS/SmartWrapperOSS.git@v0.1.0
+smartwrappeross @ git+https://github.com/SmartWrapperOSS/SmartWrapperOSS.git@v0.2.0
 ```
 
 Either install method gives you the `core`, `workflows`, `ingestion`,
@@ -221,6 +225,15 @@ validates the key at load time. No-API-key test:
 `python testing/smoke_test_guidance_extraction.py`.
 
 ### Run the Quarter-Comparison agent (QoQ / YoY from quarterly reports)
+
+**Setup.** After the [Quickstart](#quickstart), install the agent framework
+and the `smartwrappeross-compare` command, then add your Anthropic key to
+the `claude-sonnet-5-5` entry in `config/config.yaml`:
+
+```bash
+pip install -r requirements-frameworks.txt
+pip install .
+```
 
 Can an agent read several quarterly reports and produce a QoQ and YoY
 comparison where every number traces back to a quote from the report,
@@ -492,18 +505,22 @@ task.
 To keep expectations accurate, and to keep the project's scope from
 drifting:
 
-- **Not an agent product.** SmartWrapperOSS does not run autonomous
-  workflows on your behalf, manage your files, or act as a personal or
-  team assistant. It runs a defined task once, scores the result, and
-  stops.
+- **Not a general-purpose agent product.** SmartWrapperOSS does not run
+  open-ended workflows on your behalf, manage your files, or act as a
+  personal or team assistant. It runs a defined task, scores the result,
+  and stops. The one exception is the quarter-comparison agent's
+  production mode, which runs that same bounded, benchmarked task on
+  reports you supply, under a cost cap, and then stops.
 - **Not tied to any single AI vendor.** It is intentionally
   model-agnostic and has no special integration with any one provider's
   desktop or platform tools. This is what makes its comparisons
   trustworthy — it has no reason to favor one model over another.
-- **Not a production orchestration framework.** AutoGen and LangGraph
-  here are represented in simplified, illustrative form to make a fair,
-  readable comparison — this project is not a substitute for either
-  framework's actual SDK in a production system.
+- **Not a production orchestration framework.** Most runners represent
+  AutoGen and LangGraph in simplified, illustrative form to make a fair,
+  readable comparison. The guess-game runners and the quarter-comparison
+  agent (`langgraph-agent`) use the real packages. Either way, this
+  project is not a substitute for either framework's SDK in a production
+  system.
 - **Not a source of ground truth.** Its LLM-as-judge scores (used in the
   summarization workflow) are model-generated assessments, not objective
   measurements — see the Disclaimer section below.
@@ -559,6 +576,10 @@ table, or model router.
               workflow scored; multi-run mode adds mean,
                  std dev, and 95% confidence intervals)
 ```
+
+The diagram shows the first two workflows; `guess-game`,
+`guidance-extraction` and `quarter-comparison` plug into the same pipeline
+the same way, each with its own runners and evaluator under `workflows/`.
 
 ## Configuration
 
@@ -618,6 +639,13 @@ of any kind — see [LICENSE](./LICENSE) for full terms.
 - **Outputs may contain errors.** LLM-generated summaries and agent
   responses may contain inaccuracies, omissions, or incorrect tool
   usage. Validate outputs before relying on them for any decision.
+
+- **Financial comparisons are not investment advice.** The
+  quarter-comparison agent quotes the report for every figure and computes
+  every change in code, but it can still pick the wrong line or column
+  (for example, a year-to-date figure or a differently named line item).
+  Check each figure against its quote and page, and have a qualified
+  person review the result, before relying on it.
 
 - **Evaluation scores are not ground truth.** The Coverage, Conciseness,
   and Quality dimensions (summarization workflow) are produced by an
@@ -691,7 +719,7 @@ of any kind — see [LICENSE](./LICENSE) for full terms.
   time; always verify against your provider's billing dashboard. Pricing
   in this repository's example tables and default cost table was last
   verified against each provider's official documentation on 2026-06-21
-  — if you're reading this later, treat published example costs as
+  (Claude 5.5 prices on 2026-11-29) — if you're reading this later, treat published example costs as
   illustrative of the comparison, not as current pricing.
 
 - **No affiliation with model providers.** Neither I nor SmartWrapperOSS
