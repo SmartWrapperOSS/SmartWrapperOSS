@@ -20,6 +20,12 @@ Usage (guess-game: guess_the_person, real AutoGen vs real LangGraph, 2x2):
                    --frameworks autogen autogen-graph langgraph-agent langgraph \
                    --models gpt-4o claude-sonnet-4-6
 
+Usage (quarter-comparison: QoQ / YoY comparison of quarterly reports, incl. a real tool-calling agent):
+    python main.py --workflow quarter-comparison \
+                   --task benchmarks/quarter_comparison/northwind_q3_fy2026.yaml \
+                   --frameworks autogen langgraph langgraph-agent \
+                   --models gpt-4o claude-sonnet-4-6
+
 Usage (guidance-extraction: earnings-call guidance + changes, mechanical scoring):
     python main.py --workflow guidance-extraction \
                    --task benchmarks/guidance_extraction/northwind_q2_q3_fy2026.yaml \
@@ -171,12 +177,46 @@ def build_guidance_extraction(config: dict, router: ModelRouter, args):
     return runners, evaluator, task, task
 
 
+def build_quarter_comparison(config: dict, router: ModelRouter, args):
+    from workflows.quarter_comparison.runner_autogen import QuarterComparisonAutoGenRunner
+    from workflows.quarter_comparison.runner_langgraph import QuarterComparisonLangGraphRunner
+    from workflows.quarter_comparison.runner_langgraph_agent import QuarterComparisonLangGraphAgentRunner
+    from workflows.quarter_comparison.evaluator import QuarterComparisonEvaluator
+    from workflows.quarter_comparison.task import load_task
+
+    print(f"Loading quarter-comparison task: {args.task}")
+    task = load_task(args.task)
+    print(f"  Task: {task.task_id} ({len(task.documents)} reports, focus {task.focus_period}, "
+          f"{len(task.expected_comparisons)} comparisons)")
+
+    # Three patterns, cheapest to most agentic:
+    #   autogen          two-agent prompt chain, model does the arithmetic
+    #   langgraph        graph: model extracts + explains, code resolves
+    #                    recasts and computes
+    #   langgraph-agent  REAL LangGraph tool-calling agent; tools reject
+    #                    ungrounded figures and do the arithmetic
+    #                    (needs requirements-frameworks.txt)
+    runners = {
+        "autogen": QuarterComparisonAutoGenRunner(router),
+        "langgraph": QuarterComparisonLangGraphRunner(router),
+        "langgraph-agent": QuarterComparisonLangGraphAgentRunner(router),
+    }
+    evaluator = QuarterComparisonEvaluator(
+        weights=config["evaluation"].get("quarter_comparison_weights"))
+    return runners, evaluator, task, task
+
+
 WORKFLOW_REGISTRY = {
     "summarize": build_summarize,
     "tool-use": build_tool_use,
     "guess-game": build_guess_game,
     "guidance-extraction": build_guidance_extraction,
+    "quarter-comparison": build_quarter_comparison,
 }
+
+
+# Workflows whose input is a benchmark task YAML (--task).
+TASK_WORKFLOWS = ("tool-use", "guess-game", "guidance-extraction", "quarter-comparison")
 
 
 # --- Main run loop -----------------------------------------------------
@@ -192,7 +232,7 @@ def _task_tag(workflow_name: str, args) -> str:
     import os
     if workflow_name == "summarize":
         return os.path.splitext(os.path.basename(args.file))[0]
-    if workflow_name in ("tool-use", "guess-game", "guidance-extraction"):
+    if workflow_name in TASK_WORKFLOWS:
         return os.path.splitext(os.path.basename(args.task))[0]
     return "default"
 
@@ -337,9 +377,10 @@ def main():
                         help="Which task type to run.")
     parser.add_argument("--frameworks", nargs="+", default=["autogen", "langgraph"],
                         choices=["autogen", "langgraph", "autogen-graph", "langgraph-agent"],
-                        help="autogen-graph and langgraph-agent are only available for "
-                             "--workflow guess-game")
-    parser.add_argument("--models", nargs="+", default=["gpt-4o", "claude-3-5-sonnet"])
+                        help="autogen-graph is only available for --workflow guess-game; "
+                             "langgraph-agent for guess-game and quarter-comparison")
+    parser.add_argument("--models", nargs="+", default=None,
+                        help="Model ids from config.yaml (required; the error lists the configured ids).")
     parser.add_argument("--config", default="config/config.yaml")
 
     # Multi-run / statistics flags
@@ -358,7 +399,7 @@ def main():
     # Workflow-specific inputs — only one is required depending on --workflow
     parser.add_argument("--file", help="Local path (or http(s) URL) of a PDF/DOCX/TXT/CSV document, "
                              "required for --workflow summarize")
-    parser.add_argument("--task", help="Path to a benchmark task YAML, required for --workflow tool-use, guess-game, and guidance-extraction")
+    parser.add_argument("--task", help="Path to a benchmark task YAML, required for --workflow tool-use, guess-game, guidance-extraction, and quarter-comparison")
 
     args = parser.parse_args()
 
@@ -366,10 +407,16 @@ def main():
         parser.error("--runs must be >= 1")
     if args.workflow == "summarize" and not args.file:
         parser.error("--workflow summarize requires --file")
-    if args.workflow in ("tool-use", "guess-game", "guidance-extraction") and not args.task:
+    if args.workflow in TASK_WORKFLOWS and not args.task:
         parser.error(f"--workflow {args.workflow} requires --task")
 
     config = load_config(args.config)
+    configured = [m["id"] for m in config.get("models", [])]
+    if not args.models:
+        parser.error(f"--models is required; configured in {args.config}: {' '.join(configured)}")
+    unknown = [m for m in args.models if m not in configured]
+    if unknown:
+        parser.error(f"not in {args.config}: {' '.join(unknown)}; configured: {' '.join(configured)}")
     run(args.workflow, args.frameworks, args.models, config, args)
 
 

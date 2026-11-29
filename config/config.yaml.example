@@ -16,6 +16,17 @@ models:
     provider: anthropic
     api_key: "YOUR_ANTHROPIC_API_KEY"
 
+  # Current Claude models (prices are in core/model_router.py). For the
+  # quarter-comparison agent, prompt caching is on by default for Anthropic
+  # models; set `prompt_caching: false` to turn it off.
+  - id: claude-sonnet-5-5
+    provider: anthropic
+    api_key: "YOUR_ANTHROPIC_API_KEY"
+
+  - id: claude-haiku-5-5
+    provider: anthropic
+    api_key: "YOUR_ANTHROPIC_API_KEY"
+
   - id: gemini-3.5-flash
     provider: google
     api_key: "YOUR_GOOGLE_API_KEY"
@@ -145,6 +156,19 @@ evaluation:
     extraction_accuracy: 0.30
     change_detection: 0.30
     grounding: 0.15
+    critical_invariants: 0.0
+    latency: 0.075
+    cost: 0.075
+
+  # Fully mechanical (no judge). critical_invariants FAILS on a trap number
+  # (as-reported instead of recast, year-to-date instead of quarter,
+  # adjusted instead of GAAP, ...), a units error, or wrong arithmetic.
+  quarter_comparison_weights:
+    schema_validity: 0.10
+    extraction_accuracy: 0.25
+    comparison_accuracy: 0.25
+    evidence_grounding: 0.15
+    driver_coverage: 0.10
     critical_invariants: 0.0
     latency: 0.075
     cost: 0.075

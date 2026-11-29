@@ -12,6 +12,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **New `quarter-comparison` workflow, including a real tool-calling agent.**
+  Agents compare a focus quarter QoQ and YoY across several quarterly
+  reports, quoting the report for every figure and explaining the drivers.
+  Three runners: `autogen` (two-agent prompt chain, model does the
+  arithmetic), `langgraph` (graph; code resolves recasts and computes), and
+  `langgraph-agent` (real LangGraph agent whose tools reject ungrounded
+  figures and do the arithmetic). Scored mechanically, with a critical check
+  that fails on trap numbers (as-reported instead of recast, year-to-date,
+  adjusted EPS, segment revenue, year-end balance), units errors, and wrong
+  arithmetic. Ships with `benchmarks/quarter_comparison/northwind_q3_fy2026.yaml`
+  (fictional company, synthetic numbers) and
+  `testing/smoke_test_quarter_comparison.py`.
+- **Production mode for the quarter-comparison agent.**
+  `workflows/quarter_comparison/analyze.py` (`load_documents`,
+  `run_comparison`) and the new `smartwrappeross-compare` command run the
+  agent on your own reports with no answer key, returning every value with
+  its quote and page, the comparisons, drivers, cost and an audit trail.
+  `--draft-benchmark` turns a run into a draft benchmark task that the
+  loader refuses until a person has verified it.
+- Quarter-comparison agent: `search_document` tool and page-aware
+  `read_document` (long reports are never pasted whole), page numbers on
+  every quote, prompt caching for Anthropic models, a `max_cost_usd` cap,
+  and usage counted after every model call so a run that stops early still
+  reports its spend.
+- `DocumentLoader.load_pages()` returns a PDF's text one string per page.
+- `ModelRouter.calc_cost_with_cache()`, and built-in prices for Claude
+  Sonnet 5.5, Haiku 5.5 and Opus 5.5.
+- GitHub Actions workflow running every smoke test and a package install
+  on each push and pull request (no secrets needed).
+- `ModelRouter.call()` takes an optional `max_tokens`, and the `openai` and
+  `anthropic` providers now honor a model's `max_tokens` from config.yaml
+  (default still 1000), so long structured answers aren't truncated.
 - **New `guidance-extraction` workflow (financial earnings-call guidance).**
   Agents extract company guidance from two earnings-call excerpts and report
   how it changed. Scored mechanically against an answer key: schema validity,
@@ -78,6 +110,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   frameworks against scripted models (perfect and sloppy hosts).
 
 ### Changed
+
+- `--models` no longer defaults to `gpt-4o claude-3-5-sonnet` (the second
+  wasn't in the example config). It is now required, and an unknown id
+  fails with the list of configured ids.
 
 - **Removed the Google Cloud Storage dependency.** The summarization
   workflow now reads documents from a local file path (or an `http(s)://`

@@ -32,9 +32,10 @@ Issues = "https://github.com/SmartWrapperOSS/SmartWrapperOSS/issues"
 
 [project.scripts]
 smartwrappeross = "main:main"
+smartwrappeross-compare = "compare_reports:main"
 
 [tool.setuptools]
-py-modules = ["main"]
+py-modules = ["main", "compare_reports"]
 
 # Flat layout (no src/), and no __init__.py existed before v0.1.0 packaging
 # work — see the new __init__.py files added alongside this. Listing the

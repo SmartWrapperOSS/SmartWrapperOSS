@@ -47,9 +47,19 @@ class ModelResponse:
 # weights served by a hosted API are not), so those should set
 # `cost_per_1k_input` / `cost_per_1k_output` directly in config.yaml
 # instead of being added here — see config/config.yaml.example.
+#
+# Optional "cache_read" is the price of input read from the provider's
+# prompt cache; when absent it defaults to 10% of "input". Cache writes are
+# charged at 125% of "input" (Anthropic's 5-minute cache).
+# Claude 5.5 prices from https://platform.claude.com/docs/en/about-claude/pricing
+# (checked November 2026). Haiku 5.5 charges more for prompts over 100K
+# tokens; that surcharge isn't modelled here.
 COST_PER_1K_TOKENS = {
     "gpt-4o":            {"input": 0.0025,  "output": 0.010},
     "claude-sonnet-4-6": {"input": 0.003,  "output": 0.015},
+    "claude-sonnet-5-5": {"input": 0.002,  "output": 0.010, "cache_read": 0.0001},
+    "claude-haiku-5-5":  {"input": 0.0001, "output": 0.0005, "cache_read": 0.00001},
+    "claude-opus-5-5":   {"input": 0.004,  "output": 0.020, "cache_read": 0.0002},
     "gemini-3.5-flash":  {"input": 0.0015, "output": 0.009},
 }
 
@@ -66,14 +76,21 @@ class ModelRouter:
         # [{"id": "gpt-4o", "provider": "openai", "api_key": "..."}, ...]
         self.configs = {m["id"]: m for m in model_configs}
 
-    def call(self, model_id: str, prompt: str) -> ModelResponse:
-        """Send `prompt` to `model_id` and return the response."""
+    def call(self, model_id: str, prompt: str, max_tokens: int = None) -> ModelResponse:
+        """Send `prompt` to `model_id` and return the response.
+
+        `max_tokens` caps the reply for this call only. Without it, the
+        model's `max_tokens` from config.yaml applies (default 1000).
+        Workflows whose answers are long structured JSON pass a higher cap
+        so a truncated reply isn't scored as a format failure."""
         if model_id not in self.configs:
             raise ValueError(
                 f"Model '{model_id}' is not configured. "
                 f"Available models: {list(self.configs.keys())}"
             )
         config = self.configs[model_id]
+        if max_tokens is not None:
+            config = {**config, "max_tokens": max_tokens}
         return self._dispatch(model_id, config, prompt)
 
     def _dispatch(self, model_id: str, config: dict, prompt: str) -> ModelResponse:
@@ -108,7 +125,7 @@ class ModelRouter:
         resp = client.chat.completions.create(
             model=model_id,
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=1000,
+            max_tokens=config.get("max_tokens", 1000),
         )
         latency_ms = (time.time() - start) * 1000
 
@@ -131,7 +148,7 @@ class ModelRouter:
         start = time.time()
         resp = client.messages.create(
             model=model_id,
-            max_tokens=1000,
+            max_tokens=config.get("max_tokens", 1000),
             messages=[{"role": "user", "content": prompt}],
         )
         latency_ms = (time.time() - start) * 1000
@@ -265,6 +282,21 @@ class ModelRouter:
             latency_ms=latency_ms,
             cost_usd=cost,
         )
+
+    def calc_cost_with_cache(self, model_id: str, uncached_input: int, cache_read: int,
+                             cache_write: int, output_tokens: int, config: dict = None) -> float:
+        """Like _calc_cost, but prices cached input separately. Config may set
+        cost_per_1k_cache_read; otherwise the table's cache_read, else 10% of
+        the input rate."""
+        base = self._calc_cost(model_id, max(0, uncached_input), output_tokens, config)
+        if config and "cost_per_1k_input" in config:
+            in_rate = config["cost_per_1k_input"]
+            read_rate = config.get("cost_per_1k_cache_read", in_rate * 0.1)
+        else:
+            row = COST_PER_1K_TOKENS.get(model_id, {"input": 0.0})
+            in_rate = row["input"]
+            read_rate = row.get("cache_read", in_rate * 0.1)
+        return base + cache_read / 1000 * read_rate + cache_write / 1000 * in_rate * 1.25
 
     def _calc_cost(self, model_id: str, input_tokens: int, output_tokens: int,
                     config: dict = None) -> float:

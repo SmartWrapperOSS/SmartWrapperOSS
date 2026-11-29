@@ -220,6 +220,90 @@ metrics with units and tolerances, the answer key, and traps. The loader
 validates the key at load time. No-API-key test:
 `python testing/smoke_test_guidance_extraction.py`.
 
+### Run the Quarter-Comparison agent (QoQ / YoY from quarterly reports)
+
+Can an agent read several quarterly reports and produce a QoQ and YoY
+comparison where every number traces back to a quote from the report,
+every change is computed correctly, and the drivers come from the
+company's own explanation? Real filings make that harder than it sounds,
+so the benchmark includes the usual ways it goes wrong.
+
+```
+python main.py --workflow quarter-comparison \
+    --task benchmarks/quarter_comparison/northwind_q3_fy2026.yaml \
+    --frameworks autogen langgraph langgraph-agent \
+    --models gpt-4o claude-sonnet-4-6 \
+    --runs 5 --max-cost 5.00
+```
+
+The task gives the agent three condensed 10-Q excerpts for a **fictional
+company with synthetic numbers** (Q3 FY2025, Q2 FY2026, Q3 FY2026) and asks
+for 6 metrics compared QoQ and YoY (11 comparisons). The traps:
+
+- year-to-date (six- and nine-month) columns next to the quarter
+- a **recast** prior year: the Q3 FY2026 report restates Q3 FY2025 for a
+  divested business, so the original filing's figure is the wrong YoY base
+- the FY2025 report is in thousands, the FY2026 reports in millions
+- adjusted (non-GAAP) EPS next to GAAP diluted EPS, and segment revenue
+  next to total revenue
+- a balance sheet whose comparative column is fiscal year-end, not the
+  prior quarter
+
+The three runners show what each design choice is worth:
+
+| Runner | Pattern | Who does the arithmetic |
+|---|---|---|
+| `autogen` | Analyst drafts the whole answer, reviewer checks it | the model |
+| `langgraph` | Graph: extract per report, then code keeps the **latest** report's figure (so recasts win) and computes; a final node explains drivers | code |
+| `langgraph-agent` | **Real LangGraph tool-calling agent.** `record_value` rejects any figure whose quote isn't verbatim in the report or doesn't contain the number; `compare` does the arithmetic | code |
+
+The agent's tools live in `workflows/quarter_comparison/workbench.py` as
+plain Python with no framework code, so the same toolbox can be wrapped for
+AutoGen or served over MCP. Long reports (a real 10-Q runs to 40-60k
+tokens) are never pasted into the conversation whole: `read_document`
+returns a page list, `search_document` finds the lines that hold a figure,
+and every recorded value keeps its page number. Anthropic models get prompt
+caching, and the run stops at an optional cost cap.
+
+| Dimension | Weight | What's checked |
+|---|---|---|
+| Schema validity | 10% | Parseable JSON, well-formed items. Code-assembled output must earn it: graph node outputs must parse, and the agent must call `submit` |
+| Extraction accuracy | 25% | Each expected (metric, period) value present and within tolerance; conflicting values count as wrong |
+| Comparison accuracy | 25% | Each comparison present with the right current, prior, change and % change |
+| Evidence grounding | 15% | Share of values and drivers whose quote appears verbatim in the cited report (values: and contains the number) |
+| Driver coverage | 10% | Each expected driver explained, with a grounded quote |
+| Latency, cost | 7.5% each | Batch-normalized, as in the other workflows |
+| Critical invariants | reported, 0% | **Fails on any trap number, units error (1000x), or arithmetic the answer gets wrong on its own figures.** Mean over runs = pass rate |
+
+Expected comparisons are derived from the expected values in code, so the
+answer key can't contain an arithmetic slip of its own. No-API-key test
+(runs the real LangGraph agent loop with a scripted model):
+`python testing/smoke_test_quarter_comparison.py`.
+
+#### Use the agent on your own reports (production mode)
+
+No answer key needed. Pass two or more PDF, DOCX or TXT reports:
+
+```
+smartwrappeross-compare q3_2025.pdf q2_2026.pdf q3_2026.pdf \
+    --focus Q3FY2026 --qoq Q2FY2026 --yoy Q3FY2025 \
+    --model claude-sonnet-5-5 --company "Acme Corp" --max-cost 1.00
+```
+
+(or `python compare_reports.py ...` from a clone). It prints the comparison
+table and writes `comparison.json`: every value with its quote and page,
+every comparison, the drivers, cost, and the full tool-call audit trail.
+Requested comparisons the agent didn't produce are listed, never hidden.
+From Python, call `workflows.quarter_comparison.analyze.run_comparison()`.
+
+To turn real reports into a new benchmark task, add
+`--draft-benchmark draft.yaml`. The draft holds the reports' text and the
+agent's values as a starting answer key, each with the quote and page to
+check. The loader refuses it until a person has verified every value and
+deleted its `draft: true` line, so an unchecked model answer can never
+become the key it's scored against. No-API-key test:
+`python testing/smoke_test_compare_reports.py`.
+
 ### Run the Summarization evaluator
 
 ```bash
