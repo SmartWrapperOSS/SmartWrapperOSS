@@ -10,7 +10,9 @@ its text, and splits it into overlapping chunks.
 No cloud SDK or credentials are needed. If your documents live in a cloud
 bucket, download them first (or pass a public / pre-signed https URL).
 
-This is only used by the Summarization workflow. The Tool-Use workflow
+Used by the Summarization workflow (load -> chunks) and by quarter-comparison
+production runs (load_pages -> one string per page, so every quote the
+agent records can cite its page). The Tool-Use workflow
 doesn't load documents — it loads benchmark task definitions instead (see
 workflows/tool_use/tasks.py). That's expected: not every workflow needs
 every piece of infrastructure, and that's fine.
@@ -47,6 +49,16 @@ class DocumentLoader:
         text = self._extract_text(name, raw_bytes)
         return self._split_into_chunks(text, chunk_size, overlap, source=source)
 
+    def load_pages(self, source: str) -> List[str]:
+        """Read `source` and return its text one string per page. PDFs keep
+        their real pages (pdfplumber keeps each table row on one line, which
+        is what verbatim quoting needs). DOCX and plain text have no pages,
+        so they come back as a single page."""
+        name, raw_bytes = self._read(source)
+        if name.rsplit(".", 1)[-1].lower() == "pdf":
+            return self._extract_pdf_pages(raw_bytes)
+        return [self._extract_text(name, raw_bytes)]
+
     def _read(self, source: str):
         """Return (file_name, raw_bytes) for a local path or http(s) URL."""
         scheme = urlparse(source).scheme.lower()
@@ -81,14 +93,14 @@ class DocumentLoader:
             return raw.decode("utf-8", errors="replace")
 
     def _extract_pdf_text(self, raw: bytes) -> str:
+        return "\n".join(p for p in self._extract_pdf_pages(raw) if p)
+
+    def _extract_pdf_pages(self, raw: bytes) -> List[str]:
+        """One string per page, empty string for a page with no text layer
+        (kept, so page numbers stay correct). Scanned PDFs need OCR first."""
         import pdfplumber
-        pages = []
         with pdfplumber.open(io.BytesIO(raw)) as pdf:
-            for page in pdf.pages:
-                text = page.extract_text()
-                if text:
-                    pages.append(text)
-        return "\n".join(pages)
+            return [page.extract_text() or "" for page in pdf.pages]
 
     def _extract_docx_text(self, raw: bytes) -> str:
         import docx

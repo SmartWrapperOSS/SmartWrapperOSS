@@ -55,3 +55,14 @@ logs/
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# --- Local run output ---
+runs/
+results_*.json
+results_*.html
+comparison.json
+*_comparison.json
+*_draft.yaml
+draft.yaml
+reports/
+benchmarks/quarter_comparison/lly_q3_fy2026.yaml
