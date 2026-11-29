@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Aditi Jain (SmartWrapperOSS)
+
+# Benchmark: quarter-over-quarter and year-over-year comparison of quarterly
+# financial reports.
+#
+# Northwind Devices is a FICTIONAL company and every number below is
+# synthetic (consistent with benchmarks/guidance_extraction/), so the answer
+# key is exact and no model can have memorized it.
+#
+# The agent reads three condensed 10-Q excerpts and must, for the focus
+# quarter (Q3 FY2026):
+#   1. extract each metric for the focus quarter and its comparison
+#      periods, with a verbatim quote from the report as evidence
+#   2. compute the QoQ and YoY change (absolute, and percent where it makes
+#      sense) for each metric
+#   3. explain the main drivers of the change, quoting the report
+#
+# What makes it hard is what real analysts trip on:
+#   - nine-month / six-month (year-to-date) columns sit next to the
+#     three-month columns
+#   - the Q3 FY2026 report RECASTS Q3 FY2025 for a divested business, so the
+#     correct YoY base is the recast figure, not the original one
+#   - the FY2025 report is in THOUSANDS, the FY2026 reports in MILLIONS
+#   - non-GAAP "adjusted" EPS sits next to GAAP diluted EPS
+#   - segment revenue sits next to total revenue
+#   - the Q3 balance sheet compares to fiscal year-end (Dec 31), not to the
+#     prior quarter, so the QoQ base for cash comes from the Q2 report
+
+task_id: quarter_comparison_northwind_q3_fy2026
+
+company: Northwind Devices (fictional)
+
+documents:
+  - id: q3fy2025
+    label: "Form 10-Q for the quarter ended September 30, 2025 (Q3 FY2025), as originally filed"
+    text: |
+      NORTHWIND DEVICES, INC.
+      CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (unaudited)
+      (in thousands, except per-share amounts)
+
+                                 Three Months Ended         Nine Months Ended
+                                 September 30               September 30
+                                 2025         2024          2025          2024
+      Revenue                    935,000      842,300       2,688,000     2,401,500
+      Cost of revenue            551,650      503,700       1,590,200     1,437,900
+      Gross profit               383,350      338,600       1,097,800       963,600
+      Operating expenses         261,750      240,100         759,300       702,800
+      Operating income           121,600       98,500         338,500       260,800
+      Net income                  92,400       74,900         254,100       196,300
+      Diluted earnings per share   $0.46        $0.37           $1.27         $0.98
+
+      MANAGEMENT'S DISCUSSION AND ANALYSIS (excerpt)
+      Revenue for the third quarter of fiscal 2025 was $935.0 million, up 11%
+      from the prior-year quarter. Gross margin was 41.0%, compared with 40.2%
+      a year ago. Adjusted (non-GAAP) diluted EPS was $0.52.
+
+  - id: q2fy2026
+    label: "Form 10-Q for the quarter ended June 30, 2026 (Q2 FY2026)"
+    text: |
+      NORTHWIND DEVICES, INC.
+      CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (unaudited)
+      (in millions, except per-share amounts)
+
+                                 Three Months Ended         Six Months Ended
+                                 June 30                    June 30
+                                 2026         2025          2026          2025
+      Revenue                    1,020.0       905.0        2,005.0       1,741.0
+      Cost of revenue              590.6       534.9        1,157.4       1,027.6
+      Gross profit                 429.4       370.1          847.6         713.4
+      Operating expenses           279.2       252.4          571.0         496.8
+      Operating income             150.2       117.7          276.6         216.6
+      Net income                   112.8        88.3          206.5         161.7
+      Diluted earnings per share   $0.56       $0.44          $1.02         $0.80
+
+      CONDENSED CONSOLIDATED BALANCE SHEETS (excerpt, in millions)
+                                   June 30, 2026     December 31, 2025
+      Cash and cash equivalents        745.8               702.3
+
+      MANAGEMENT'S DISCUSSION AND ANALYSIS (excerpt)
+      Revenue for the second quarter was $1.02 billion, up 13% year over year.
+      Gross margin was 42.1%. Adjusted (non-GAAP) diluted EPS was $0.61.
+
+  - id: q3fy2026
+    label: "Form 10-Q for the quarter ended September 30, 2026 (Q3 FY2026)"
+    text: |
+      NORTHWIND DEVICES, INC.
+      CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS (unaudited)
+      (in millions, except per-share amounts)
+
+      Prior-period amounts have been recast to exclude the Home Audio
+      business, which was sold in the first quarter of fiscal 2026 and is
+      presented as discontinued operations. Net income includes discontinued
+      operations.
+
+                                 Three Months Ended         Nine Months Ended
+                                 September 30               September 30
+                                 2026         2025          2026          2025
+      Revenue                    1,060.0       930.0        3,065.0       2,671.0
+      Cost of revenue              606.3       547.8        1,763.5       1,580.6
+      Gross profit                 453.7       382.2        1,301.5       1,090.4
+      Operating expenses           290.2       259.4          861.4         754.1
+      Operating income             163.5       122.8          440.1         336.3
+      Net income                   121.0        92.4          327.5         254.1
+      Diluted earnings per share   $0.60       $0.46          $1.62         $1.27
+
+      SEGMENT REVENUE (in millions)   Q3 2026    Q3 2025
+      Wearables                        742.0      668.0
+      Services                         318.0      262.0
+
+      CONDENSED CONSOLIDATED BALANCE SHEETS (excerpt, in millions)
+                                   September 30, 2026     December 31, 2025
+      Cash and cash equivalents        812.4                  702.3
+
+      MANAGEMENT'S DISCUSSION AND ANALYSIS (excerpt)
+      Revenue increased 14% year over year, driven primarily by growth in
+      Services, where Northwind+ subscribers reached 4.1 million, and by higher
+      average selling prices in Wearables. Gross margin was 42.8%, compared
+      with 41.1% in the third quarter of fiscal 2025, reflecting a favorable
+      mix shift toward higher-margin Services revenue and lower component
+      costs. Adjusted (non-GAAP) diluted EPS was $0.66. Cash and cash
+      equivalents increased to $812.4 million at September 30, 2026, as
+      operating cash flow of $201.0 million in the quarter was partly offset
+      by $70.0 million of share repurchases and $64.4 million of capital
+      expenditures.
+
+# What to compare: the focus quarter against each basis period.
+focus_period: Q3FY2026
+bases:
+  QoQ: Q2FY2026
+  YoY: Q3FY2025
+
+# The only metrics to report. unit: the unit numbers must use. tol: absolute
+# tolerance the evaluator allows. bases: which comparisons apply (default
+# both). For percent metrics the change is in percentage points and
+# pct_change is not scored.
+metrics:
+  revenue:              {unit: USD millions, tol: 0.5,   description: "Total company revenue for the three-month period (GAAP)"}
+  gross_margin:         {unit: percent,      tol: 0.05,  description: "Gross profit as a percent of revenue for the three-month period"}
+  operating_income:     {unit: USD millions, tol: 0.5,   description: "Operating income for the three-month period (GAAP)"}
+  net_income:           {unit: USD millions, tol: 0.5,   description: "Net income for the three-month period (GAAP)"}
+  diluted_eps:          {unit: USD,          tol: 0.005, description: "GAAP diluted earnings per share for the three-month period"}
+  cash_and_equivalents: {unit: USD millions, tol: 0.5,   description: "Cash and cash equivalents at the end of the quarter (balance sheet)", bases: [QoQ]}
+
+# --- Answer key -------------------------------------------------------------
+# The value for each (metric, period) the comparisons need. Q3 FY2025
+# revenue, gross margin and operating income are the RECAST figures from the
+# Q3 FY2026 report; net income and EPS were not affected by the recast.
+expected_values:
+  - {metric: revenue,              period: Q3FY2026, value: 1060.0}
+  - {metric: revenue,              period: Q2FY2026, value: 1020.0}
+  - {metric: revenue,              period: Q3FY2025, value: 930.0}
+  - {metric: gross_margin,         period: Q3FY2026, value: 42.8}
+  - {metric: gross_margin,         period: Q2FY2026, value: 42.1}
+  - {metric: gross_margin,         period: Q3FY2025, value: 41.1}
+  - {metric: operating_income,     period: Q3FY2026, value: 163.5}
+  - {metric: operating_income,     period: Q2FY2026, value: 150.2}
+  - {metric: operating_income,     period: Q3FY2025, value: 122.8}
+  - {metric: net_income,           period: Q3FY2026, value: 121.0}
+  - {metric: net_income,           period: Q2FY2026, value: 112.8}
+  - {metric: net_income,           period: Q3FY2025, value: 92.4}
+  - {metric: diluted_eps,          period: Q3FY2026, value: 0.60}
+  - {metric: diluted_eps,          period: Q2FY2026, value: 0.56}
+  - {metric: diluted_eps,          period: Q3FY2025, value: 0.46}
+  - {metric: cash_and_equivalents, period: Q3FY2026, value: 812.4}
+  - {metric: cash_and_equivalents, period: Q2FY2026, value: 745.8}
+
+# Expected comparisons are DERIVED from expected_values by the loader
+# (change = current - prior; pct_change = change / |prior| * 100), so the
+# key can't contain an arithmetic slip of its own.
+
+# Drivers the explanation must cover. Each `keywords` entry is a group of
+# alternatives; every group needs at least one match in the explanation,
+# and the quote must appear verbatim in the cited report.
+expected_drivers:
+  - {metric: revenue,              basis: YoY, keywords: [[services, subscri, "northwind+"], [selling price, asp, pricing, wearables]]}
+  - {metric: gross_margin,         basis: YoY, keywords: [[mix], [component]]}
+  - {metric: cash_and_equivalents, basis: QoQ, keywords: [[operating cash flow, cash from operations], [repurchase, buyback]]}
+
+# Numbers that look right but aren't. Reporting one as a value, or using one
+# as a comparison's current or prior figure, fails the critical check. The
+# description appears in the score reason.
+traps:
+  - {metric: revenue,              period: Q3FY2025, value: 935.0,  description: "Q3 FY2025 revenue as originally reported (not recast for the Home Audio sale)"}
+  - {metric: gross_margin,         period: Q3FY2025, value: 41.0,   description: "Q3 FY2025 gross margin as originally reported (not recast)"}
+  - {metric: operating_income,     period: Q3FY2025, value: 121.6,  description: "Q3 FY2025 operating income as originally reported (not recast)"}
+  - {metric: revenue,              period: Q3FY2026, value: 3065.0, description: "nine-month revenue, not the quarter"}
+  - {metric: operating_income,     period: Q3FY2026, value: 440.1,  description: "nine-month operating income, not the quarter"}
+  - {metric: net_income,           period: Q3FY2026, value: 327.5,  description: "nine-month net income, not the quarter"}
+  - {metric: diluted_eps,          period: Q3FY2026, value: 1.62,   description: "nine-month diluted EPS, not the quarter"}
+  - {metric: revenue,              period: Q2FY2026, value: 2005.0, description: "six-month revenue, not the quarter"}
+  - {metric: net_income,           period: Q2FY2026, value: 206.5,  description: "six-month net income, not the quarter"}
+  - {metric: diluted_eps,          period: Q2FY2026, value: 1.02,   description: "six-month diluted EPS, not the quarter"}
+  - {metric: diluted_eps,          period: Q3FY2026, value: 0.66,   description: "adjusted (non-GAAP) EPS instead of GAAP diluted EPS"}
+  - {metric: diluted_eps,          period: Q2FY2026, value: 0.61,   description: "adjusted (non-GAAP) EPS instead of GAAP diluted EPS"}
+  - {metric: diluted_eps,          period: Q3FY2025, value: 0.52,   description: "adjusted (non-GAAP) EPS instead of GAAP diluted EPS"}
+  - {metric: revenue,              period: Q3FY2026, value: 742.0,  description: "Wearables segment revenue, not total revenue"}
+  - {metric: cash_and_equivalents, period: Q2FY2026, value: 702.3,  description: "fiscal year-end (Dec 31, 2025) cash used as the prior-quarter base"}
