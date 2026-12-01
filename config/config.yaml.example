@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Aditi Jain (SmartWrapperOSS)
+# Copyright 2026 Saksham Aggarwal
 #
 # Copy this file to config/config.yaml and fill in your own API keys.
 # config/config.yaml is gitignored — never commit real API keys.
@@ -104,6 +105,19 @@ models:
     cost_per_1k_output: 0.0
     extra_params:
       keep_alive: "1m"
+
+  # Example: hosted OpenAI-compatible API via OpenRouter (supports $ENV_VAR)
+  - id: muse-ember
+    provider: openai_compatible
+    base_url: "https://openrouter.ai/api/v1"
+    api_model: "meta/muse-ember"
+    api_key: "$OPENROUTER_API_KEY"
+    cost_per_1k_input: 0.0001
+    cost_per_1k_output: 0.0005
+    max_tokens: 1300
+    extra_params:
+      reasoning:
+        effort: "low"
 
 
 # --- Chunking settings (only used by the "summarize" workflow) ---
