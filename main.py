@@ -133,6 +133,7 @@ def build_guess_game(config: dict, router: ModelRouter, args):
     from workflows.guess_game.runner_langgraph import GuessGameLangGraphRunner
     from workflows.guess_game.runner_autogen_graph import GuessGameAutoGenGraphRunner
     from workflows.guess_game.runner_langgraph_agent import GuessGameLangGraphAgentRunner
+    from workflows.guess_game.runner_direct import GuessGameDirectRunner
     from workflows.guess_game.evaluator import GuessGameEvaluator
     from workflows.guess_game.game import load_task
 
@@ -147,11 +148,17 @@ def build_guess_game(config: dict, router: ModelRouter, args):
     #                 agent-driven       graph-driven
     #   AutoGen       autogen            autogen-graph
     #   LangGraph     langgraph-agent    langgraph
+    #
+    # "direct" is the framework-free baseline (native SDK tool-calling, no
+    # orchestration framework) — the control for reading how much the
+    # frameworks add or cost. Adds no new dependency (openai/anthropic are
+    # already required by core/model_router.py).
     runners = {
         "autogen": GuessGameAutoGenRunner(router),
         "autogen-graph": GuessGameAutoGenGraphRunner(router),
         "langgraph-agent": GuessGameLangGraphAgentRunner(router),
         "langgraph": GuessGameLangGraphRunner(router),
+        "direct": GuessGameDirectRunner(router),
     }
     evaluator = GuessGameEvaluator(weights=config["evaluation"].get("guess_game_weights"))
     return runners, evaluator, task, task
